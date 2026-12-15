@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
+import json
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
@@ -94,6 +95,17 @@ class TestRichConsoleUI:
         data = ui.to_dict()
         new_ui = RichConsoleUI.from_dict(data)
         assert isinstance(new_ui, RichConsoleUI)
+
+    def test_modify_params_shows_non_ascii_tool_params_readably(self):
+        output = StringIO()
+        ui = RichConsoleUI(console=Console(file=output, force_terminal=True, width=200))
+        params = {"cities": ["München", "東京"]}
+
+        with patch("builtins.input", return_value=""):
+            result = ui._modify_params(params)
+
+        assert result.new_tool_params == params
+        assert '["München", "東京"]' in output.getvalue()
 
     def test_display_tool_info_shows_tool_params_literally(self, tool):
         output = StringIO()
@@ -233,6 +245,38 @@ class TestSimpleConsoleUI:
         assert result.action == "confirm"
         assert result.new_tool_params is None
         assert result.feedback is None
+
+    def test_modify_params_shows_non_ascii_tool_params_readably(self):
+        ui = SimpleConsoleUI()
+        params = {"cities": ["München", "東京"]}
+
+        with patch("builtins.input", return_value="") as mock_input:
+            result = ui._modify_params(params)
+
+        assert result.new_tool_params == params
+        mock_input.assert_called_once_with('Modify \'cities\' (current: ["München", "東京"]): ')
+
+    @pytest.mark.parametrize(
+        ("char", "escaped"),
+        [
+            ("\u202e", "\\u202e"),
+            ("\u200b", "\\u200b"),
+            ("\ud800", "\\ud800"),
+            ("\u00a0", "\\u00a0"),
+            ("\U000e0001", "\\udb40\\udc01"),
+        ],
+    )
+    def test_modify_params_escapes_non_printable_characters_in_json_params(self, char, escaped):
+        ui = SimpleConsoleUI()
+        params = {"files": [f"a{char}b"]}
+
+        with patch("builtins.input", return_value="") as mock_input:
+            result = ui._modify_params(params)
+
+        shown = f'["a{escaped}b"]'
+        assert result.new_tool_params == params
+        mock_input.assert_called_once_with(f"Modify 'files' (current: {shown}): ")
+        assert json.loads(shown) == params["files"]
 
     def test_display_tool_info_strips_control_characters_from_tool_params(self, tool, capsys):
         ui = SimpleConsoleUI()

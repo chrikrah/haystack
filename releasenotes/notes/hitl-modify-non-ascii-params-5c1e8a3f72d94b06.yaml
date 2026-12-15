@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    The Human-in-the-Loop modify prompts of ``RichConsoleUI`` and ``SimpleConsoleUI`` no longer escape non-ASCII text
+    in list and dict tool parameters, so a value such as ``["München"]`` is shown as written. Non-printable
+    characters, such as a right-to-left override, stay escaped, as in the confirmation panel.

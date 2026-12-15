@@ -31,6 +31,17 @@ def _strip_control_characters(value: Any) -> str:
     return "".join(ch for ch in str(value) if ch in "\n\t" or unicodedata.category(ch) != "Cc")
 
 
+def _escape_non_printable(text: str) -> str:
+    """
+    Escape characters that are not printable, such as bidi overrides, zero-width spaces and lone surrogates.
+
+    :param text: The text to escape.
+    :returns: `text` with each non-printable character written as a JSON escape sequence, so a JSON value stays
+        valid JSON.
+    """
+    return "".join(ch if ch.isprintable() else json.dumps(ch)[1:-1] for ch in text)
+
+
 class RichConsoleUI(ConfirmationUI):
     """Rich console interface for user interaction."""
 
@@ -109,10 +120,12 @@ class RichConsoleUI(ConfirmationUI):
         new_params: dict[str, Any] = {}
         for k, v in tool_params.items():
             # We don't JSON dump strings to avoid users needing to input extra quotes
-            default_val = json.dumps(v) if not isinstance(v, str) else v
-            # Show the key and current value as plain text, same as _display_tool_info
+            default_val = json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else v
+            # Show the key and current value as plain text, same as _display_tool_info.
+            # Non-printable characters in a JSON value stay escaped, as in the panel.
+            shown_val = default_val if isinstance(v, str) else _escape_non_printable(default_val)
             key = escape(_strip_control_characters(k))
-            shown = escape(_strip_control_characters(default_val))
+            shown = escape(_strip_control_characters(shown_val))
             while True:
                 new_val = Prompt.ask(
                     f"Modify '{key}' [prompt.default]({shown})[/prompt.default]",
@@ -220,10 +233,12 @@ class SimpleConsoleUI(ConfirmationUI):
 
         for k, v in tool_params.items():
             # We don't JSON dump strings to avoid users needing to input extra quotes
-            default_val = json.dumps(v) if not isinstance(v, str) else v
-            # Show the key and current value as plain text, same as _display_tool_info
+            default_val = json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else v
+            # Show the key and current value as plain text, same as _display_tool_info.
+            # Non-printable characters in a JSON value stay escaped, as in the panel.
+            shown_val = default_val if isinstance(v, str) else _escape_non_printable(default_val)
             key = _strip_control_characters(k)
-            shown = _strip_control_characters(default_val)
+            shown = _strip_control_characters(shown_val)
             while True:
                 new_val = input(f"Modify '{key}' (current: {shown}): ").strip() or default_val
                 try:
